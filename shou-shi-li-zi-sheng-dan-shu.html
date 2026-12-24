@@ -1,0 +1,1522 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>手势粒子圣诞树</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;color:#eef4ff;
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:linear-gradient(180deg,#04101f 0%,#071a30 42%,#0a2438 68%,#0d2c3a 100%);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    touch-action:none;overscroll-behavior:none;
+  }
+  button{font-family:inherit;cursor:pointer;min-height:40px}
+  /* static background is pre-rendered once into this canvas (no per-frame blur/DOM animation) */
+  #bg{position:fixed;inset:-2%;width:104%;height:104%;z-index:1;pointer-events:none;
+      animation:bgdrift 26s ease-in-out infinite alternate;will-change:transform}
+  @keyframes bgdrift{from{transform:translateX(-0.7%)}to{transform:translateX(0.7%)}}
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:3;touch-action:none;cursor:grab}
+  #scene.dragging{cursor:grabbing}
+
+  /* ---------- header ---------- */
+  header{position:fixed;z-index:10;top:22px;left:76px;pointer-events:none;max-width:min(540px,72vw)}
+  .brand{letter-spacing:.34em;font-size:12px;color:#9fd8cb;text-transform:uppercase;font-weight:500}
+  h1{margin:4px 0 2px;font-family:"Cormorant Garamond","Playfair Display",Georgia,serif;
+     font-size:clamp(38px,6.2vw,72px);line-height:1.02;font-weight:600;color:#fdf6e3;
+     text-shadow:0 0 26px rgba(250,204,21,.35),0 2px 14px rgba(0,0,0,.5)}
+  .sub{font-size:13.5px;color:#c3d5ea;line-height:1.55;margin-top:4px}
+  .countdown{display:flex;gap:8px;margin-top:14px}
+  .cd{min-width:58px;padding:8px 0 6px;text-align:center;border-radius:12px;
+      background:rgba(8,25,45,.72);border:1px solid rgba(159,216,203,.35)}
+  .cd b{display:block;font-size:24px;line-height:1;color:#fde68a;font-variant-numeric:tabular-nums;font-weight:700}
+  .cd span{font-size:11px;color:#a9c2dc;letter-spacing:.2em}
+  .cd-label{font-size:11.5px;color:#8fb4d8;margin-top:6px;letter-spacing:.12em}
+
+  /* ---------- left toolbar ---------- */
+  .toolbar{position:fixed;z-index:12;left:14px;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:10px}
+  .toolbar button{width:46px;height:46px;border-radius:14px;border:1px solid rgba(159,216,203,.35);
+    background:rgba(8,25,45,.78);color:#cfe6f5;display:grid;place-items:center;
+    transition:background .2s,color .2s,border-color .2s}
+  .toolbar button:hover{background:rgba(20,50,80,.9)}
+  .toolbar button.on{color:#fde68a;border-color:rgba(253,230,138,.7);background:rgba(80,60,10,.55)}
+  .toolbar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ---------- bottom controls ---------- */
+  .controls{position:fixed;z-index:12;left:50%;transform:translateX(-50%);
+    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    display:flex;flex-direction:column;align-items:center;gap:9px;width:max-content;max-width:96vw}
+  .state-chip{font-size:12.5px;color:#d9ecff;background:rgba(8,25,45,.78);border:1px solid rgba(147,197,253,.35);
+    padding:5px 14px;border-radius:999px}
+  .state-chip b{color:#fde68a;font-weight:700}
+  .btnrow{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}
+  .gbtn{border-radius:999px;padding:10px 18px;font-size:14.5px;font-weight:700;color:#eaf4ff;
+    background:rgba(10,32,56,.85);border:1px solid rgba(159,216,203,.45);
+    transition:transform .15s,background .2s,border-color .2s}
+  .gbtn:hover{transform:translateY(-1px)}
+  .gbtn.active{background:linear-gradient(135deg,#b45309,#d97706);border-color:#fcd34d;color:#fff7e0;
+    box-shadow:0 0 22px rgba(245,158,11,.45)}
+  .gbtn.primary{background:linear-gradient(135deg,#0f766e,#14b8a6);border-color:#5eead4;color:#ecfdf5}
+  .hint{font-size:11.5px;color:#c7dcf2;text-align:center;line-height:1.6;background:rgba(6,24,42,.8);
+    padding:5px 16px;border-radius:16px;max-width:min(860px,94vw)}
+  .hint-short{display:none}
+
+  /* ---------- camera preview ---------- */
+  .camwrap{position:fixed;z-index:12;right:16px;
+    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:196px;border-radius:16px;overflow:hidden;border:1px solid rgba(159,216,203,.5);
+    background:rgba(4,16,31,.92);box-shadow:0 12px 34px rgba(0,0,0,.5)}
+  .camview{position:relative;aspect-ratio:4/3;background:#06182b}
+  .camview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+  .camview.live video{display:block}
+  .camempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:12px;
+    font-size:12.5px;color:#a9c2dc;line-height:1.6}
+  .camview.live .camempty{display:none}
+  #hand-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+  .camview.live #hand-canvas{display:block}
+  .gesture-badge{position:absolute;top:7px;left:7px;z-index:2;display:none;align-items:center;gap:5px;
+    font-size:12.5px;font-weight:700;color:#e2e8f0;background:rgba(4,16,31,.78);
+    border:1px solid rgba(148,163,184,.55);padding:3px 10px;border-radius:999px;pointer-events:none;
+    transition:background .15s,border-color .15s,color .15s}
+  .camview.live .gesture-badge{display:inline-flex}
+  .gesture-badge.candidate{color:#fde68a;border-color:rgba(253,230,138,.8);background:rgba(69,42,4,.82)}
+  .gesture-badge.confirmed{color:#ecfdf5;border-color:rgba(52,211,153,.9);background:rgba(4,60,40,.85)}
+  .gesture-hint{position:absolute;left:0;right:0;bottom:0;z-index:2;display:none;text-align:center;
+    font-size:11px;color:#fef3c7;background:linear-gradient(0deg,rgba(4,16,31,.88),rgba(4,16,31,0));
+    padding:14px 6px 5px;pointer-events:none}
+  .camview.live .gesture-hint.show{display:block}
+  .camstatus{display:flex;align-items:center;gap:7px;padding:8px 11px;font-size:12.5px;color:#d9ecff;
+    border-top:1px solid rgba(159,216,203,.25);line-height:1.45}
+  #cam-text{flex:1;min-width:0;overflow-wrap:anywhere}
+  .dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:none}
+  .dot.ok{background:#34d399;box-shadow:0 0 9px #34d399}
+  .dot.warn{background:#fbbf24;box-shadow:0 0 9px #fbbf24}
+  .dot.err{background:#f87171;box-shadow:0 0 9px #f87171}
+
+  /* ---------- photo overlay (transform driven by JS for drag / slide / fly-back) ---------- */
+  .photo-stage{position:fixed;inset:0;z-index:14;display:grid;place-items:center;pointer-events:none;
+    visibility:hidden}
+  .photo-stage.show{visibility:visible}
+  .photo-card{pointer-events:auto;width:min(340px,74vw);background:#fffdf6;padding:12px 12px 14px;border-radius:14px;
+    box-shadow:0 0 0 2px rgba(253,230,138,.85),0 0 44px rgba(250,204,21,.45),0 26px 60px rgba(0,0,0,.6);
+    will-change:transform,opacity;touch-action:none;cursor:grab}
+  .photo-card:active{cursor:grabbing}
+  .photo-card img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;display:block;background:#123;
+    -webkit-user-drag:none;user-select:none}
+  .photo-cap{display:flex;align-items:center;justify-content:space-between;margin-top:10px;color:#334155}
+  .photo-cap .cap{font-size:13.5px;font-weight:700}
+  .photo-cap .idx{font-size:12px;color:#94a3b8}
+  .photo-nav{display:flex;gap:8px;justify-content:center;margin-top:10px}
+  .photo-nav button{border-radius:999px;border:1px solid #e2e8f0;background:#f8fafc;color:#334155;
+    padding:7px 16px;font-size:13px;font-weight:700;min-height:36px}
+  .photo-nav button:hover{background:#fef3c7}
+
+  .toast{position:fixed;z-index:30;left:50%;top:20px;transform:translate(-50%,-16px);opacity:0;pointer-events:none;
+    background:rgba(6,24,42,.94);border:1px solid rgba(253,230,138,.55);color:#fef3c7;font-size:13.5px;
+    padding:10px 18px;border-radius:16px;transition:opacity .3s,transform .3s;
+    width:max-content;max-width:min(560px,92vw);text-align:center;line-height:1.55}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:720px){
+    header{left:66px;top:14px;max-width:calc(100vw - 80px)}
+    .sub{font-size:12px}
+    .cd{min-width:46px;padding:6px 0 5px;border-radius:10px}
+    .cd b{font-size:18px}
+    .toolbar{left:10px;gap:8px;top:43%}
+    .toolbar button{width:42px;height:42px;border-radius:12px}
+    .camwrap{width:112px;right:10px;bottom:calc(228px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    h1{font-size:34px}
+    .brand{font-size:10.5px}
+    .camstatus{font-size:11px;padding:6px 8px}
+    .camempty{font-size:11px;padding:8px;line-height:1.5}
+    .controls{bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:100vw;padding:0 8px;gap:7px}
+    .gbtn{padding:8px 12px;font-size:12.5px}
+    .hint{font-size:11px;border-radius:12px;line-height:1.5;padding:4px 12px}
+    .hint-full{display:none}
+    .hint-short{display:inline}
+    .photo-card{width:min(290px,72vw)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #bg{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="scene" aria-label="粒子圣诞树，可拖动旋转"></canvas>
+
+<header>
+  <div class="brand">Aurora Noël</div>
+  <h1>Merry Christmas</h1>
+  <div class="sub">张开手掌让圣诞树绽放，拇指食指捏合（其余手指张开）抓出一张照片，握拳重新聚合；手左右移动旋转圣诞树，快速挥手切照片。</div>
+  <div class="countdown" aria-label="圣诞倒计时">
+    <div class="cd"><b id="cd-d">--</b><span>天</span></div>
+    <div class="cd"><b id="cd-h">--</b><span>时</span></div>
+    <div class="cd"><b id="cd-m">--</b><span>分</span></div>
+    <div class="cd"><b id="cd-s">--</b><span>秒</span></div>
+  </div>
+  <div class="cd-label" id="cd-label">距离圣诞节</div>
+</header>
+
+<nav class="toolbar" aria-label="工具栏">
+  <button id="btn-music" title="圣诞音乐开关" aria-label="圣诞音乐开关" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+  </button>
+  <button id="btn-snow" class="on" title="雪花开关" aria-label="雪花开关" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2.5 3M12 2l2.5 3M12 22l-2.5-3M12 22l2.5-3"/></svg>
+  </button>
+  <button id="btn-upload" title="上传我的照片" aria-label="上传我的照片">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>
+  </button>
+  <button id="btn-quality" title="画质：自动（按帧率调节）" aria-label="画质模式切换">
+    <svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4.5-4.5"/><circle cx="12" cy="14" r="1.6"/></svg>
+  </button>
+  <button id="btn-full" title="全屏" aria-label="全屏">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+</nav>
+<input type="file" id="file-input" accept="image/*" multiple hidden>
+
+<div class="photo-stage" id="photo-stage" aria-hidden="true">
+  <div class="photo-card" id="photo-card">
+    <img id="photo-img" alt="被抓出的照片" draggable="false">
+    <div class="photo-cap"><span class="cap" id="photo-cap">冬日回忆</span><span class="idx" id="photo-idx">1 / 6</span></div>
+    <div class="photo-nav">
+      <button id="photo-prev" type="button">上一张</button>
+      <button id="photo-next" type="button">下一张</button>
+      <button id="photo-close" type="button">放回去</button>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="state-chip">当前状态：<b id="state-name">聚合 · 圣诞树</b></div>
+  <div class="btnrow">
+    <button class="gbtn primary" id="btn-camera" type="button">开启摄像头</button>
+    <button class="gbtn" data-state="explode" type="button">张开 · 绽放</button>
+    <button class="gbtn" data-state="photo" type="button">捏合 · 看照片</button>
+    <button class="gbtn active" data-state="tree" type="button">握拳 · 聚合</button>
+  </div>
+  <div class="hint" id="hint"><span class="hint-full">手势：张开 = 绽放 · 捏合 = 抓照片（捏住移动可拖照片，张开手放回）· 握拳 = 聚合 · 手左右移动 = 旋转 · 上下移动 = 调视角 · 快速挥手 = 切照片/粒子波浪<br>触摸/鼠标：拖动旋转 · 照片上左右滑动切图 · 滚轮或双指缩放 = 散开程度 · 键盘 1/2/3、←/→</span><span class="hint-short">手左右移动旋转 · 挥手切照片 · 捏住拖照片<br>拖动旋转 · 滑动切图 · 双指缩放散开</span></div>
+</div>
+
+<div class="camwrap">
+  <div class="camview" id="camview">
+    <video id="cam-video" autoplay playsinline webkit-playsinline muted></video>
+    <canvas id="hand-canvas" aria-hidden="true"></canvas>
+    <div class="gesture-badge" id="gesture-badge">等待手势</div>
+    <div class="gesture-hint" id="gesture-hint"></div>
+    <div class="camempty">摄像头预览<br>点下方「开启摄像头」<br>用手势控制圣诞树</div>
+  </div>
+  <div class="camstatus"><span class="dot" id="cam-dot"></span><span id="cam-text">摄像头未开启</span></div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+/* ================= toast ================= */
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+}
+
+/* ================= countdown ================= */
+function tickCountdown(){
+  var now = new Date();
+  var year = now.getFullYear();
+  var target = new Date(year, 11, 25, 0, 0, 0);
+  var dayAfter = new Date(year, 11, 26, 0, 0, 0);
+  var label = "距离圣诞节（12月25日）";
+  if(now >= dayAfter){ target = new Date(year+1, 11, 25, 0, 0, 0); }
+  var diff = target - now;
+  if(diff < 0){ diff = 0; label = "圣诞快乐！就是今天"; }
+  var sec = Math.floor(diff/1000);
+  $("cd-d").textContent = Math.floor(sec/86400);
+  $("cd-h").textContent = String(Math.floor(sec%86400/3600)).padStart(2,"0");
+  $("cd-m").textContent = String(Math.floor(sec%3600/60)).padStart(2,"0");
+  $("cd-s").textContent = String(sec%60).padStart(2,"0");
+  $("cd-label").textContent = label;
+}
+tickCountdown(); setInterval(tickCountdown, 1000);
+
+/* ================= placeholder photos (drawn locally, no external images) ================= */
+var CAPTIONS = ["极光之夜","雪落松林","暖金圣诞","冬日小镇","星空礼物","雪地脚印"];
+function drawStarShape(x, cx, cy, r, color){
+  x.save(); x.fillStyle = color; x.shadowColor = "#facc15"; x.shadowBlur = r*1.4;
+  x.beginPath();
+  for(var i=0;i<10;i++){
+    var rad = i%2 ? r*0.45 : r, a = -Math.PI/2 + i*Math.PI/5;
+    var px = cx + Math.cos(a)*rad, py = cy + Math.sin(a)*rad;
+    if(i) x.lineTo(px,py); else x.moveTo(px,py);
+  }
+  x.closePath(); x.fill(); x.restore();
+}
+function makePlaceholder(i){
+  var c = document.createElement("canvas"); c.width = 600; c.height = 750;
+  var x = c.getContext("2d");
+  var skies = [["#06263f","#0b4a5a"],["#0a1e3c","#14532d"],["#2a1503","#7c2d12"],["#101c3a","#3b2f5e"],["#04202e","#0f766e"],["#1e293b","#475569"]];
+  var g = x.createLinearGradient(0,0,0,750);
+  g.addColorStop(0, skies[i%6][0]); g.addColorStop(1, skies[i%6][1]);
+  x.fillStyle = g; x.fillRect(0,0,600,750);
+  x.save(); x.globalAlpha = .55;
+  var ag = x.createLinearGradient(0,60,600,240);
+  ag.addColorStop(0,"rgba(45,212,191,0)"); ag.addColorStop(.5,"rgba(52,211,153,.9)"); ag.addColorStop(1,"rgba(34,211,238,0)");
+  x.fillStyle = ag; x.shadowColor = "rgba(52,211,153,.9)"; x.shadowBlur = 46;
+  x.beginPath(); x.moveTo(-40,190);
+  x.bezierCurveTo(160,60,360,250,640,90); x.lineTo(640,190);
+  x.bezierCurveTo(380,330,170,150,-40,290); x.closePath(); x.fill(); x.restore();
+  x.fillStyle = "#fef9c3"; x.shadowColor = "#fde68a"; x.shadowBlur = 42;
+  x.beginPath(); x.arc(468,128,40,0,7); x.fill(); x.shadowBlur = 0;
+  for(var s=0;s<130;s++){
+    x.fillStyle = "rgba(255,255,255,"+(0.35+Math.random()*0.65)+")";
+    x.beginPath(); x.arc(Math.random()*600, Math.random()*640, Math.random()*2.2+0.6, 0, 7); x.fill();
+  }
+  x.fillStyle = "rgba(10,28,46,.92)";
+  x.beginPath(); x.moveTo(0,560); x.lineTo(140,420); x.lineTo(280,540); x.lineTo(420,405); x.lineTo(600,545); x.lineTo(600,750); x.lineTo(0,750); x.closePath(); x.fill();
+  x.fillStyle = "#e8f2fb";
+  x.beginPath(); x.moveTo(0,650); x.quadraticCurveTo(300,590,600,655); x.lineTo(600,750); x.lineTo(0,750); x.closePath(); x.fill();
+  var tx = 190 + (i%3)*105, ty = 655;
+  x.fillStyle = "#5b3a1e"; x.fillRect(tx-9, ty-46, 18, 48);
+  for(var L=0;L<4;L++){
+    var w = 150 - L*30, yy = ty - 40 - L*72;
+    x.fillStyle = L%2 ? "#14532d" : "#166534";
+    x.beginPath(); x.moveTo(tx-w/2, yy); x.lineTo(tx+w/2, yy); x.lineTo(tx, yy-105); x.closePath(); x.fill();
+  }
+  var cols = ["#fbbf24","#f87171","#5eead4","#fde68a","#fda4af"];
+  for(var d=0;d<46;d++){
+    var t = Math.random(), ly = ty-70-t*270, lw = (150-(1-t)*105)*0.42;
+    x.fillStyle = cols[d%5]; x.shadowColor = cols[d%5]; x.shadowBlur = 12;
+    x.beginPath(); x.arc(tx+(Math.random()*2-1)*lw, ly, 4.4, 0, 7); x.fill();
+  }
+  x.shadowBlur = 0;
+  drawStarShape(x, tx, ty-392, 20, "#fde68a");
+  x.fillStyle = "rgba(4,16,31,.55)"; x.fillRect(0, 688, 600, 62);
+  x.fillStyle = "#fef3c7"; x.font = "600 30px 'Noto Sans SC',sans-serif"; x.textAlign = "center";
+  x.fillText(CAPTIONS[i%6] + "  ·  Noël", 300, 730);
+  return c.toDataURL("image/jpeg", .88);
+}
+
+var photos = [], photoIndex = 0;
+function setPhotos(list){
+  photos = list;
+  photos.forEach(function(p){ if(!p.img){ p.img = new Image(); p.img.src = p.src; } });
+  photoIndex = 0;
+}
+setPhotos(CAPTIONS.map(function(cap,i){ return { src: makePlaceholder(i), caption: cap }; }));
+
+/* ================= state + photo card animation =================
+   Photo card transform is driven from the render loop (drag / slide / fly-back),
+   so hand drag, touch drag and swipe all share one smooth spring. */
+var STATE_NAMES = { tree:"聚合 · 圣诞树", explode:"绽放 · 粒子散开", photo:"抓取 · 查看照片" };
+var state = "tree";
+var spread = 1, spreadVel = 0, spreadTarget = 0;      // spring: 0=tree 1=exploded
+var photoStage = $("photo-stage"), photoCard = $("photo-card");
+var photoVisible = false, photoFlying = false, photoFlyT = 0;
+var pOffX = 0, pOffY = 0, pTgtX = 0, pTgtY = 0;       // card offset (px), current -> target
+var pScale = 0.7, pAlpha = 0, pDragging = false;
+
+function showPhoto(idx, slideDir){
+  if(!photos.length) return;
+  photoIndex = ((idx % photos.length) + photos.length) % photos.length;
+  var p = photos[photoIndex];
+  $("photo-img").src = p.src;
+  $("photo-cap").textContent = p.caption;
+  $("photo-idx").textContent = (photoIndex+1) + " / " + photos.length;
+  photoStage.classList.add("show");
+  photoStage.setAttribute("aria-hidden","false");
+  photoVisible = true; photoFlying = false;
+  if(slideDir){ pOffX = slideDir * Math.min(240, window.innerWidth*0.42); pTgtX = 0; pTgtY = 0; }
+  else if(!pDragging){ pTgtX = 0; pTgtY = 0; }
+}
+function hidePhotoNow(){
+  photoStage.classList.remove("show");
+  photoStage.setAttribute("aria-hidden","true");
+  photoVisible = false; photoFlying = false; pDragging = false;
+  pOffX = pOffY = pTgtX = pTgtY = 0; pScale = 0.7; pAlpha = 0;
+}
+/* photo flies back into the particles, then the tree explodes / aggregates */
+function flyPhotoBack(nextState){
+  if(!photoVisible){ applyState(nextState); return; }
+  photoFlying = true; photoFlyT = 0;
+  pDragging = false; pTgtX = 0; pTgtY = -window.innerHeight*0.06;
+  pendingState = nextState;
+}
+var pendingState = null;
+
+function applyState(next){
+  state = next;
+  if(next === "explode") spreadTarget = 1;
+  else if(next === "tree") spreadTarget = 0;
+  else spreadTarget = 0.78;
+  $("state-name").textContent = STATE_NAMES[next];
+  var btns = document.querySelectorAll(".gbtn[data-state]");
+  btns.forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-state") === next); });
+}
+function setState(next, fromPinch){
+  if(next === "photo"){
+    applyState("photo");
+    if(photoVisible && fromPinch) showPhoto(photoIndex+1, -1);
+    else showPhoto(photoIndex, 0);
+  } else if(photoVisible && next !== state){
+    flyPhotoBack(next);            // animate out first, state applies on landing
+    state = next;                  // logical state switches immediately for gestures
+    $("state-name").textContent = STATE_NAMES[next];
+    var btns = document.querySelectorAll(".gbtn[data-state]");
+    btns.forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-state") === next); });
+  } else {
+    applyState(next);
+  }
+}
+function switchPhoto(dir){          // dir: +1 next (swipe left), -1 prev (swipe right)
+  if(state !== "photo") setState("photo");
+  showPhoto(photoIndex + dir, dir > 0 ? 1 : -1);
+}
+document.querySelectorAll(".gbtn[data-state]").forEach(function(b){
+  b.addEventListener("click", function(){ setState(b.getAttribute("data-state"), true); });
+});
+$("photo-next").addEventListener("click", function(){ switchPhoto(1); });
+$("photo-prev").addEventListener("click", function(){ switchPhoto(-1); });
+$("photo-close").addEventListener("click", function(){ setState("explode"); });
+document.addEventListener("keydown", function(e){
+  if(e.key === "1") setState("explode");
+  else if(e.key === "2") setState("photo", true);
+  else if(e.key === "3") setState("tree");
+  else if(e.key === "ArrowRight") switchPhoto(1);
+  else if(e.key === "ArrowLeft") switchPhoto(-1);
+});
+
+/* ================= upload ================= */
+$("btn-upload").addEventListener("click", function(){ $("file-input").click(); });
+$("file-input").addEventListener("change", function(e){
+  var files = Array.prototype.slice.call(e.target.files || []).filter(function(f){ return /^image\//.test(f.type); });
+  if(!files.length){ toast("没有选到图片，再试一次"); return; }
+  setPhotos(files.map(function(f){
+    return { src: URL.createObjectURL(f), caption: f.name.replace(/\.[^.]+$/,"").slice(0,18) || "我的照片" };
+  }));
+  toast("已载入 " + files.length + " 张照片，捏合或点「看照片」抓出来");
+  if(photoVisible) showPhoto(0, 0); else setState("photo");
+  e.target.value = "";
+});
+
+/* ================= quality tiers (adaptive performance) =================
+   Tier controls active particle count, DPR cap, halo sprites and snow count.
+   Auto mode watches real frame rate and steps down/up; no shadowBlur in the
+   hot loop, particles are batched by colour into single fills, additive
+   blending means no per-frame depth sort, and all particle data lives in
+   typed arrays (zero allocation per frame). */
+var TIERS = [
+  { count: 850,  dpr: 1.0,  halo: 0, snow: 40  },
+  { count: 1350, dpr: 1.15, halo: 1, snow: 70  },
+  { count: 1850, dpr: 1.3,  halo: 1, snow: 100 },
+  { count: 2400, dpr: 1.5,  halo: 1, snow: 130 }
+];
+var isSmall = Math.min(window.innerWidth, window.innerHeight) < 720;
+var tier = isSmall ? 1 : 2;
+var qualityMode = "auto";           // auto | high | smooth
+var fpsEMA = 60, tierCooldown = 0, goodTime = 0;
+
+var canvas = $("scene"), ctx = canvas.getContext("2d", { alpha: true });
+var bgCanvas = $("bg"), bgCtx = bgCanvas.getContext("2d");
+var W = 0, H = 0, DPR = 1, EXF = 1.6, EYF = 1.2;
+
+function paintBackground(){
+  /* painted once per resize at CSS pixel size (slightly soft is fine for a backdrop) */
+  var w = Math.round(W*1.04), h = Math.round(H*1.04);
+  bgCanvas.width = w; bgCanvas.height = h;
+  var x = bgCtx;
+  var g = x.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,"#04101f"); g.addColorStop(.42,"#071a30");
+  g.addColorStop(.68,"#0a2438"); g.addColorStop(1,"#0d2c3a");
+  x.fillStyle = g; x.fillRect(0,0,w,h);
+  var glow = x.createRadialGradient(w*.75,-h*.1,0,w*.75,-h*.1,w*.75);
+  glow.addColorStop(0,"rgba(45,212,191,.20)"); glow.addColorStop(1,"rgba(45,212,191,0)");
+  x.fillStyle = glow; x.fillRect(0,0,w,h);
+  glow = x.createRadialGradient(w*.12,0,0,w*.12,0,w*.6);
+  glow.addColorStop(0,"rgba(59,130,246,.22)"); glow.addColorStop(1,"rgba(59,130,246,0)");
+  x.fillStyle = glow; x.fillRect(0,0,w,h);
+  /* stars */
+  for(var i=0;i<150;i++){
+    x.globalAlpha = rand(.25,.95);
+    x.fillStyle = "#dbeafe";
+    x.beginPath(); x.arc(Math.random()*w, Math.random()*h*.62, rand(.6,1.7), 0, 7); x.fill();
+  }
+  x.globalAlpha = 1;
+  /* aurora ribbons (blur via shadow, paid once here) */
+  x.save(); x.globalCompositeOperation = "screen"; x.lineCap = "round";
+  var bands = [
+    { y:.30, amp:46, width:86, alpha:.34, blur:60 },
+    { y:.30, amp:46, width:30, alpha:.5,  blur:26 },
+    { y:.40, amp:34, width:20, alpha:.3,  blur:20 }
+  ];
+  bands.forEach(function(b){
+    var lg = x.createLinearGradient(0,0,w,0);
+    lg.addColorStop(0,"rgba(45,212,191,0)");
+    lg.addColorStop(.3,"rgba(52,211,153,.85)");
+    lg.addColorStop(.55,"rgba(167,243,208,.95)");
+    lg.addColorStop(.8,"rgba(34,211,238,.7)");
+    lg.addColorStop(1,"rgba(34,211,238,0)");
+    x.strokeStyle = lg; x.lineWidth = b.width * (h/900 + .4);
+    x.globalAlpha = b.alpha; x.shadowColor = "rgba(45,212,191,.8)"; x.shadowBlur = b.blur;
+    x.beginPath();
+    for(var px=-40; px<=w+40; px+=24){
+      var py = h*b.y + Math.sin(px*0.004)*b.amp + Math.sin(px*0.0016+1.3)*30;
+      if(px===-40) x.moveTo(px,py); else x.lineTo(px,py);
+    }
+    x.stroke();
+  });
+  x.restore(); x.globalAlpha = 1;
+  /* mountains + pines + snow ground */
+  var mh = h*.34;
+  function ridge(base, peaks, color, alpha){
+    x.globalAlpha = alpha; x.fillStyle = color; x.beginPath();
+    x.moveTo(0, h-mh+base*mh);
+    peaks.forEach(function(p){ x.lineTo(p[0]*w, h-mh+p[1]*mh); });
+    x.lineTo(w, h); x.lineTo(0, h); x.closePath(); x.fill(); x.globalAlpha = 1;
+  }
+  ridge(.62, [[.10,.32],[.21,.57],[.33,.24],[.44,.56],[.56,.28],[.67,.59],[.78,.25],[.90,.54],[1,.35]], "#12283f", .85);
+  ridge(.79, [[.14,.53],[.27,.75],[.40,.47],[.54,.76],[.68,.50],[.82,.77],[1,.56]], "#0a1c2e", 1);
+  x.fillStyle = "#061626";
+  [[.045,58],[.08,46],[.13,42],[.82,44],[.865,62],[.905,48],[.94,66]].forEach(function(t){
+    var tx2 = t[0]*w, th = t[1]*(h/900+.5);
+    x.beginPath(); x.moveTo(tx2-th*.28,h); x.lineTo(tx2,h-th); x.lineTo(tx2+th*.28,h); x.closePath(); x.fill();
+  });
+  var sg = x.createRadialGradient(w/2,h*1.02,0,w/2,h*1.02,w*.62);
+  sg.addColorStop(0,"rgba(232,242,251,.85)"); sg.addColorStop(.45,"rgba(185,210,230,.55)");
+  sg.addColorStop(1,"rgba(140,175,205,0)");
+  x.fillStyle = sg;
+  x.beginPath(); x.ellipse(w/2, h*1.02, w*.62, h*.16, 0, 0, 7); x.fill();
+}
+
+function resize(repaintBg){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, TIERS[tier].dpr);
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var scale = Math.min(W,H) * (W < 720 ? 0.30 : 0.36);
+  EXF = clamp((W*0.42)/scale, 1, 2.6);
+  EYF = clamp((H*0.40)/scale, 1, 2.2);
+  if(repaintBg !== false) paintBackground();
+}
+var resizeTimer = null;
+window.addEventListener("resize", function(){
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120);
+});
+
+/* ================= particles (typed arrays, colour-batched) ================= */
+var COLORS = ["#fde68a","#fcd34d","#fbbf24","#f59e0b","#fef3c7",
+              "#f87171","#34d399","#5eead4","#fda4af","#93c5fd","#ffffff"];
+var MAXP = 2400;
+var pTy=new Float32Array(MAXP), pTr=new Float32Array(MAXP),
+    pCos=new Float32Array(MAXP), pSin=new Float32Array(MAXP),
+    pEx=new Float32Array(MAXP), pEy=new Float32Array(MAXP), pEz=new Float32Array(MAXP),
+    pDelay=new Float32Array(MAXP), pSize=new Float32Array(MAXP),
+    pTw=new Float32Array(MAXP), pPh=new Float32Array(MAXP),
+    pCol=new Uint8Array(MAXP), pHalo=new Uint8Array(MAXP);
+var order = new Uint16Array(MAXP);           // particle indices grouped by colour
+var groupStart = new Uint16Array(COLORS.length+1);
+(function initParticles(){
+  var counts = new Array(COLORS.length).fill(0);
+  for(var i=0;i<MAXP;i++){
+    var t = Math.pow(Math.random(), 0.82);
+    var ang = t*Math.PI*14 + rand(-0.55,0.55) + (i%3)*2.1;
+    var accent = Math.random() < 0.16;
+    pTy[i]=t; pTr[i]=(0.06+t*0.94)*rand(0.82,1.05);
+    pCos[i]=Math.cos(ang); pSin[i]=Math.sin(ang);
+    pEx[i]=rand(-1.25,1.25); pEy[i]=rand(-1.05,1.05); pEz[i]=rand(-1,1);
+    pDelay[i]=Math.random()*0.35;
+    pSize[i]=accent?rand(1.8,3.4):rand(0.9,2.6);
+    pTw[i]=rand(1.4,3.6); pPh[i]=rand(0,6.28);
+    pCol[i]=accent ? 5+((Math.random()*6)|0) : ((Math.random()*5)|0);
+    pHalo[i]=(accent || pSize[i]>2.3) ? 1 : 0;
+    counts[pCol[i]]++;
+  }
+  var pos = 0;
+  for(var c=0;c<COLORS.length;c++){ groupStart[c]=pos; pos+=counts[c]; }
+  groupStart[COLORS.length]=pos;
+  var cursor = Array.prototype.slice.call(groupStart);
+  for(var j=0;j<MAXP;j++) order[cursor[pCol[j]]++] = j;
+})();
+/* pre-rendered glow sprites replace per-particle shadowBlur */
+var glowSprites = COLORS.map(function(col){
+  var c = document.createElement("canvas"); c.width = c.height = 64;
+  var x = c.getContext("2d");
+  var g = x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0, col); g.addColorStop(.35, col + "55"); g.addColorStop(1, col + "00");
+  x.fillStyle = g; x.fillRect(0,0,64,64);
+  return c;
+});
+
+/* spiral wireframe points (precomputed trig) */
+var SPIRAL_N = 100, spCos=new Float32Array(SPIRAL_N+1), spSin=new Float32Array(SPIRAL_N+1),
+    spR=new Float32Array(SPIRAL_N+1), spY=new Float32Array(SPIRAL_N+1);
+for(var si2=0; si2<=SPIRAL_N; si2++){
+  var st2 = si2/SPIRAL_N, sa = st2*Math.PI*14;
+  spCos[si2]=Math.cos(sa); spSin[si2]=Math.sin(sa);
+  spR[si2]=(0.06+st2*0.94)*1.02; spY[si2]=-1.18+st2*2.05;
+}
+
+/* gifts + mini cards (few objects, shades precomputed) */
+function shade(hex, amt){
+  var n = parseInt(hex.slice(1),16);
+  return "rgb("+clamp((n>>16)+amt,0,255)+","+clamp(((n>>8)&255)+amt,0,255)+","+clamp((n&255)+amt,0,255)+")";
+}
+var GIFT_COLS = [["#b91c1c","#fcd34d"],["#166534","#fde68a"],["#b45309","#fef3c7"],["#1d4ed8","#fda4af"],["#9d174d","#fde68a"]];
+var gifts = [];
+for(var gi=0; gi<26; gi++){
+  var ga = (gi/26)*Math.PI*2 + rand(-0.1,0.1), gc = GIFT_COLS[gi%GIFT_COLS.length];
+  gifts.push({ cos:Math.cos(ga), sin:Math.sin(ga), tr:rand(0.95,1.5), ty:rand(0.97,1.03),
+    ex:rand(-1.2,1.2), ey:rand(-0.95,0.95), ez:rand(-0.9,0.9),
+    delay:Math.random()*0.3, s:rand(11,22), rot:rand(-0.5,0.5), ph:rand(0,6.28),
+    front:gc[0], ribbon:gc[1], side:shade(gc[0],-34), top:shade(gc[0],26) });
+}
+var cards = [];
+for(var ci=0; ci<12; ci++){
+  var ca = (ci/12)*Math.PI*2;
+  cards.push({ cos:Math.cos(ca), sin:Math.sin(ca), tr:rand(1.15,1.45), ty:rand(0.18,0.85),
+    ex:rand(-1.15,1.15), ey:rand(-0.9,0.85), ez:rand(-0.8,0.8),
+    delay:Math.random()*0.3, s:rand(30,46), rot:rand(-0.35,0.35), ph:rand(0,6.28), idx:ci });
+}
+var snowOn = true, flakes = [];
+for(var fi=0; fi<130; fi++)
+  flakes.push({ x:Math.random(), y:Math.random(), r:rand(0.8,2.8), v:rand(0.012,0.045), sway:rand(0.4,1.6), ph:rand(0,6.28) });
+
+/* ================= motion model =================
+   rotY = slow auto-spin + hand-follow spring + drag/spin inertia.
+   pitch springs toward hand height / drag. Wave = swipe-triggered pulse. */
+var autoRot = 0;
+var handRot = 0, handRotVel = 0, handRotTgt = 0;
+var dragRot = 0, spinVel = 0;                    // rad, rad/s (inertia after drag/swipe)
+var pitch = 0, pitchVel = 0, pitchTgt = 0;
+var waveT = 99, waveDir = 1;                     // seconds since swipe wave
+var handPresent = false, handX = 0, handY = 0;   // smoothed, -1..1 (screen space)
+var handTgtX = 0, handTgtY = 0;
+
+function triggerWave(dir){
+  waveT = 0; waveDir = dir;
+  spinVel += dir * 2.4;                          // rotational kick with inertia
+}
+function easeOutBack(x){ var c = 1.70158, u = x-1; return 1 + (c+1)*u*u*u + c*u*u; }
+
+/* ================= render loop ================= */
+var lastT = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
+  if(dt <= 0) dt = 0.016;
+  var time = now/1000;
+
+  /* ---- adaptive quality: watch real fps, step tier down/up ---- */
+  var fps = 1/dt;
+  fpsEMA += (fps - fpsEMA) * 0.04;
+  tierCooldown -= dt;
+  if(qualityMode === "auto" && tierCooldown <= 0){
+    if(fpsEMA < 42 && tier > 0){ tier--; tierCooldown = 2.5; goodTime = 0; resize(false); }
+    else if(fpsEMA > 57 && tier < TIERS.length-1){
+      goodTime += dt;
+      if(goodTime > 5){ tier++; tierCooldown = 3; goodTime = 0; resize(false); }
+    } else goodTime = 0;
+  }
+  var Q = TIERS[tier];
+
+  /* ---- springs & inertia (dt-based, frame-rate independent) ---- */
+  spreadVel += ((spreadTarget - spread)*30 - spreadVel*8.5) * dt;
+  spread += spreadVel * dt;
+  if(Math.abs(spreadTarget-spread) < 0.001 && Math.abs(spreadVel) < 0.01){ spread = spreadTarget; spreadVel = 0; }
+  spread = clamp(spread, -0.08, 1.12);
+
+  if(handPresent){
+    var hk = Math.min(1, dt*9);                  // interpolate 20fps hand tracking smoothly
+    handX += (handTgtX - handX)*hk;
+    handY += (handTgtY - handY)*hk;
+    if(!pDragging) handRotTgt = handX * 1.05;   // hand left/right -> tree turns with it
+    pitchTgt = clamp(handY * 0.34, -0.34, 0.34);// hand up/down -> viewpoint pitch
+  }
+  handRotVel += ((handRotTgt - handRot)*16 - handRotVel*6.2) * dt;   // slight overshoot / rebound
+  handRot += handRotVel * dt;
+  pitchVel += ((pitchTgt - pitch)*18 - pitchVel*7) * dt;
+  pitch += pitchVel * dt;
+  autoRot += dt * 0.14;
+  dragRot += spinVel * dt;
+  spinVel *= Math.pow(0.35, dt);                 // inertia decay
+  if(Math.abs(spinVel) < 0.001) spinVel = 0;
+  waveT += dt;
+  var waveAmp = waveT < 1.4 ? Math.exp(-waveT*2.6) : 0;
+
+  var rotY = autoRot + handRot + dragRot;
+  var cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+  var cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+  /* ---- photo card spring (drag / slide-in / fly-back) ---- */
+  if(photoVisible){
+    var pk = Math.min(1, dt*(pDragging ? 18 : 9));
+    pOffX += (pTgtX - pOffX)*pk;
+    pOffY += (pTgtY - pOffY)*pk;
+    if(photoFlying){
+      photoFlyT += dt/0.38;
+      var ft = Math.min(1, photoFlyT);
+      pScale = 1 - ft*0.75; pAlpha = 1 - ft;
+      if(ft >= 1){
+        hidePhotoNow();
+        if(pendingState){ applyState(pendingState); pendingState = null; }
+      }
+    } else {
+      pScale += (1 - pScale)*Math.min(1, dt*8);
+      pAlpha += (1 - pAlpha)*Math.min(1, dt*8);
+    }
+    if(photoVisible){
+      photoCard.style.opacity = pAlpha.toFixed(3);
+      photoCard.style.transform =
+        "translate(" + pOffX.toFixed(1) + "px," + pOffY.toFixed(1) + "px)" +
+        " rotate(" + (-2 + pOffX*0.012).toFixed(2) + "deg) scale(" + pScale.toFixed(3) + ")";
+    }
+  }
+
+  /* ---- draw ---- */
+  ctx.clearRect(0,0,W,H);
+  var cx = W*0.5, cy = H * (W < 720 ? 0.53 : 0.54);
+  var scale = Math.min(W,H) * (W < 720 ? 0.30 : 0.36);
+  var topY = cy - scale*1.18, baseY = cy + scale*0.87;
+  var settled = (spread <= 0.001) ? 0 : (spread >= 0.999 ? 1 : -1);
+
+  /* aurora ribbon through exploded particles (layered strokes, no shadow) */
+  if(spread > 0.25){
+    ctx.save(); ctx.lineCap = "round";
+    for(var pass=0; pass<2; pass++){
+      ctx.globalAlpha = (pass ? 0.16 : 0.07) * spread;
+      ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = pass ? 16 : 40;
+      ctx.beginPath();
+      for(var ax=0; ax<=W; ax+=32){
+        var ay = H*0.30 + Math.sin(ax*0.004 + time*0.7)*46 + Math.sin(ax*0.0016 - time*0.4)*30;
+        if(ax===0) ctx.moveTo(ax,ay); else ctx.lineTo(ax,ay);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* golden spiral wireframe */
+  ctx.save(); ctx.lineWidth = 1.4;
+  ctx.strokeStyle = "rgba(252,211,77," + (0.10 + Math.max(0,spread)*0.5).toFixed(3) + ")";
+  for(var strand=0; strand<3; strand++){
+    var off = strand*2.094, co = Math.cos(off), so = Math.sin(off);
+    ctx.beginPath();
+    for(var st=0; st<=SPIRAL_N; st++){
+      var lx = spCos[st]*co - spSin[st]*so, lz = spSin[st]*co + spCos[st]*so;
+      var wx = (lx*cosR - lz*sinR) * spR[st];
+      var wz = (lx*sinR + lz*cosR) * spR[st];
+      var wy = spY[st]*cosP - wz*sinP, zz = spY[st]*sinP + wz*cosP;
+      var persp = 1/(1 + zz*0.22);
+      var sx = cx + wx*scale*persp, sy = cy + wy*scale*persp;
+      if(st===0) ctx.moveTo(sx,sy); else ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  /* glowing base rings (layered strokes instead of shadowBlur) */
+  ctx.save();
+  var ringPulse = 1 + Math.sin(time*2.2)*0.02;
+  var ringY = baseY + scale*0.10;
+  ctx.strokeStyle = "rgba(253,230,138,.20)"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.ellipse(cx, ringY, scale*1.28*ringPulse, scale*0.30*ringPulse, 0, 0, 7); ctx.stroke();
+  ctx.strokeStyle = "rgba(253,230,138,.9)"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(cx, ringY, scale*1.28*ringPulse, scale*0.30*ringPulse, 0, 0, 7); ctx.stroke();
+  ctx.strokeStyle = "rgba(94,234,212,.5)"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(cx, ringY, scale*1.45*ringPulse, scale*0.36*ringPulse, 0, 0, 7); ctx.stroke();
+  ctx.restore();
+
+  /* particles: additive, colour-batched single fills, no sort, no allocation */
+  var active = Q.count, activeFrac = active/MAXP;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for(var c=0; c<COLORS.length; c++){
+    var g0 = groupStart[c];
+    /* draw the same fraction of every colour group, so lower tiers keep all colours */
+    var g1 = g0 + Math.ceil((groupStart[c+1]-g0) * activeFrac);
+    ctx.fillStyle = COLORS[c];
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    for(var oi=g0; oi<g1; oi++){
+      var i = order[oi];
+      var k;
+      if(settled >= 0) k = settled;
+      else {
+        k = (spread - pDelay[i]) / (1 - pDelay[i]);
+        k = k<0?0:(k>1?1:k);
+        if(state !== "tree") k = easeOutBack(k);
+      }
+      var tx3 = (pCos[i]*cosR - pSin[i]*sinR) * pTr[i];
+      var tz3 = (pCos[i]*sinR + pSin[i]*cosR) * pTr[i];
+      var ty3 = -1.18 + pTy[i]*2.05;
+      var x3 = tx3 + (pEx[i]*EXF - tx3)*k;
+      var y3 = ty3 + (pEy[i]*EYF - ty3)*k;
+      var z3 = tz3 + (pEz[i] - tz3)*k;
+      if(waveAmp > 0.01){
+        var wf = 1 + waveAmp*0.30*Math.sin(pTy[i]*9 - waveT*11);
+        x3 *= wf; z3 *= wf;
+      }
+      var tw = Math.sin(time*pTw[i] + pPh[i]);
+      y3 += tw * 0.014 * (0.4 + Math.max(0,spread));
+      var py3 = y3*cosP - z3*sinP, pz3 = y3*sinP + z3*cosP;
+      var pp = 1/(1 + pz3*0.22);
+      var r = pSize[i] * pp * (0.95 + tw*0.28);
+      if(r < 0.35) r = 0.35;
+      var px = cx + x3*scale*pp, py = cy + py3*scale*pp;
+      ctx.moveTo(px+r, py);
+      ctx.arc(px, py, r, 0, 6.2832);
+    }
+    ctx.fill();
+  }
+  /* halo sprites for ornaments (pre-rendered glow, no shadow) */
+  if(Q.halo){
+    ctx.globalAlpha = 0.30;
+    for(var hi=0; hi<MAXP; hi += (activeFrac >= 0.99 ? 1 : 2)){
+      var hj = order[hi];
+      if(!pHalo[hj]) continue;
+      var hk2;
+      if(settled >= 0) hk2 = settled;
+      else {
+        hk2 = (spread - pDelay[hj]) / (1 - pDelay[hj]);
+        hk2 = hk2<0?0:(hk2>1?1:hk2);
+        if(state !== "tree") hk2 = easeOutBack(hk2);
+      }
+      var hx = (pCos[hj]*cosR - pSin[hj]*sinR) * pTr[hj];
+      var hz = (pCos[hj]*sinR + pSin[hj]*cosR) * pTr[hj];
+      var hy = -1.18 + pTy[hj]*2.05;
+      hx += (pEx[hj]*EXF - hx)*hk2;
+      hy += (pEy[hj]*EYF - hy)*hk2;
+      hz += (pEz[hj] - hz)*hk2;
+      var hpy = hy*cosP - hz*sinP, hpz = hy*sinP + hz*cosP;
+      var hpp = 1/(1 + hpz*0.22);
+      var hs = pSize[hj] * hpp * 7;
+      ctx.drawImage(glowSprites[pCol[hj]],
+        cx + hx*scale*hpp - hs/2, cy + hpy*scale*hpp - hs/2, hs, hs);
+    }
+  }
+  ctx.restore();
+
+  /* mini photo cards + gifts share the same projection */
+  function projectObj(o, bobAmp){
+    var k;
+    if(settled >= 0) k = settled;
+    else {
+      k = (spread - o.delay) / (1 - o.delay);
+      k = k<0?0:(k>1?1:k);
+      if(state !== "tree") k = easeOutBack(k);
+    }
+    var x3 = (o.cos*cosR - o.sin*sinR) * o.tr;
+    var z3 = (o.cos*sinR + o.sin*cosR) * o.tr;
+    var y3 = -1.18 + o.ty*2.05;
+    x3 += (o.ex*EXF - x3)*k;
+    y3 += (o.ey*EYF - y3)*k + Math.sin(time*0.95 + o.ph)*bobAmp;
+    z3 += (o.ez - z3)*k;
+    var py3 = y3*cosP - z3*sinP, pz3 = y3*sinP + z3*cosP;
+    var pp = 1/(1 + pz3*0.22);
+    return { x: cx + x3*scale*pp, y: cy + py3*scale*pp, s: pp };
+  }
+  cards.forEach(function(cd){
+    var pr = projectObj(cd, 0.03);
+    var w = scale*0.115*(cd.s/38)*pr.s, h = w*1.25;
+    var img = photos.length ? photos[cd.idx % photos.length].img : null;
+    ctx.save();
+    ctx.translate(pr.x, pr.y); ctx.rotate(cd.rot + Math.sin(time*0.6+cd.ph)*0.06);
+    ctx.fillStyle = "rgba(250,204,21,.28)";
+    ctx.fillRect(-w/2-6, -h/2-6, w+12, h+18);
+    ctx.fillStyle = "#fffdf6";
+    ctx.fillRect(-w/2-3, -h/2-3, w+6, h+10);
+    if(img && img.complete && img.naturalWidth) ctx.drawImage(img, -w/2, -h/2, w, h);
+    else { ctx.fillStyle = "#134e4a"; ctx.fillRect(-w/2,-h/2,w,h); }
+    ctx.restore();
+  });
+  gifts.forEach(function(gf){
+    var pr = projectObj(gf, 0.02*(0.3+Math.max(0,spread)));
+    var s = scale*0.058*(gf.s/16)*pr.s;
+    ctx.save(); ctx.translate(pr.x, pr.y);
+    ctx.rotate(gf.rot*Math.max(0,spread) + Math.sin(time+gf.ph)*0.05);
+    var w = s, h = s*0.82, d = s*0.34;
+    ctx.fillStyle = gf.side;
+    ctx.beginPath(); ctx.moveTo(w/2,-h/2); ctx.lineTo(w/2+d,-h/2-d*0.7); ctx.lineTo(w/2+d,h/2-d*0.7); ctx.lineTo(w/2,h/2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = gf.top;
+    ctx.beginPath(); ctx.moveTo(-w/2,-h/2); ctx.lineTo(-w/2+d,-h/2-d*0.7); ctx.lineTo(w/2+d,-h/2-d*0.7); ctx.lineTo(w/2,-h/2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = gf.front; ctx.fillRect(-w/2,-h/2,w,h);
+    ctx.fillStyle = gf.ribbon;
+    ctx.fillRect(-w*0.09,-h/2,w*0.18,h);
+    ctx.fillRect(-w/2,-h*0.09,w,h*0.18);
+    ctx.beginPath(); ctx.ellipse(-w*0.16,-h/2-d*0.55,w*0.17,w*0.1,-0.5,0,7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w*0.16,-h/2-d*0.55,w*0.17,w*0.1,0.5,0,7); ctx.fill();
+    ctx.restore();
+  });
+
+  /* star on top (sprite glow + shape, no shadowBlur) */
+  var starY = topY - scale*0.10;
+  var starR = scale*0.14 * (1 + Math.sin(time*2.6)*0.08);
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.55;
+  var gs = starR*7;
+  ctx.drawImage(glowSprites[0], cx-gs/2, starY-gs/2, gs, gs);
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = "#fde68a";
+  ctx.beginPath();
+  for(var spi=0; spi<10; spi++){
+    var srad = spi%2 ? starR*0.45 : starR, sang = -Math.PI/2 + spi*Math.PI/5;
+    var spx = cx + Math.cos(sang)*srad, spy = starY + Math.sin(sang)*srad;
+    if(spi) ctx.lineTo(spx,spy); else ctx.moveTo(spx,spy);
+  }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+
+  /* snow (single batched path) */
+  if(snowOn){
+    ctx.save(); ctx.fillStyle = "#ffffff"; ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    var snowN = Math.min(Q.snow, flakes.length);
+    for(var sni=0; sni<snowN; sni++){
+      var f = flakes[sni];
+      f.y += f.v*dt; if(f.y > 1.02){ f.y = -0.02; f.x = Math.random(); }
+      var fx = (f.x + Math.sin(time*f.sway + f.ph)*0.012) * W;
+      ctx.moveTo(fx+f.r, f.y*H);
+      ctx.arc(fx, f.y*H, f.r, 0, 6.2832);
+    }
+    ctx.fill(); ctx.restore();
+  }
+}
+resize();
+requestAnimationFrame(frame);
+
+/* ================= pointer: drag rotate / swipe photo / pinch zoom / wheel ================= */
+var pointers = new Map();
+var drag = null;          // {id,x,y,t,vx,vy,moved,photo}
+var pinchZoom = null;     // {dist, spread}
+var hoverTgt = 0;
+
+function manualSpread(v, label){
+  spreadTarget = clamp(v, 0, 1);
+  if(state !== "photo"){
+    var name = spreadTarget > 0.62 ? "explode" : (spreadTarget < 0.22 ? "tree" : null);
+    if(name){ state = name; $("state-name").textContent = STATE_NAMES[name]; }
+    else $("state-name").textContent = "手动散开 · " + Math.round(spreadTarget*100) + "%";
+    var btns = document.querySelectorAll(".gbtn[data-state]");
+    btns.forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-state") === state && !!name); });
+  }
+  if(label) toast(label);
+}
+function onPointerDown(e){
+  if(e.target.closest && e.target.closest("button, .toolbar, .controls, .camwrap, header")) return;
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if(pointers.size === 2){
+    var pts = Array.from(pointers.values());
+    pinchZoom = { dist: Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y), spread: spreadTarget };
+    drag = null; pDragging = false;
+    return;
+  }
+  drag = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY,
+           t:performance.now(), vx:0, vy:0, moved:0,
+           photo: state === "photo" && photoVisible && !photoFlying };
+  if(drag.photo){ pDragging = true; pTgtX = pOffX; pTgtY = pOffY; }
+  spinVel = 0;
+  canvas.classList.add("dragging");
+}
+function onPointerMove(e){
+  if(pointers.has(e.pointerId)) pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if(pinchZoom && pointers.size >= 2){
+    var pts = Array.from(pointers.values());
+    var d = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+    manualSpread(pinchZoom.spread + (d - pinchZoom.dist)/260);
+    return;
+  }
+  if(!drag || drag.id !== e.pointerId){
+    if(e.pointerType === "mouse" && !handPresent){
+      hoverTgt = (e.clientX/W - 0.5) * 0.55;      // gentle desktop parallax
+      handRotTgt = hoverTgt;
+      pitchTgt = clamp((e.clientY/H - 0.5) * 0.3, -0.3, 0.3);
+    }
+    return;
+  }
+  var now = performance.now(), dtm = Math.max(1, now - drag.t);
+  var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.vx = drag.vx*0.6 + (dx/dtm*1000)*0.4;      // px/s, smoothed
+  drag.vy = drag.vy*0.6 + (dy/dtm*1000)*0.4;
+  drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
+  drag.moved += Math.abs(dx) + Math.abs(dy);
+  if(drag.photo){
+    pTgtX = clamp(pTgtX + dx, -W*0.42, W*0.42);
+    pTgtY = clamp(pTgtY + dy, -H*0.34, H*0.34);
+  } else {
+    dragRot += dx * 0.006;                        // follow finger directly
+    pitchTgt = clamp(pitchTgt + dy * 0.0022, -0.42, 0.42);
+  }
+}
+function onPointerUp(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size < 2) pinchZoom = null;
+  canvas.classList.remove("dragging");
+  if(!drag || drag.id !== e.pointerId) return;
+  var totalDx = e.clientX - drag.sx, totalDy = e.clientY - drag.sy;
+  if(drag.photo){
+    pDragging = false;
+    /* flick / clear horizontal swipe switches photo, otherwise spring back */
+    if(Math.abs(drag.vx) > 520 || (Math.abs(totalDx) > 90 && Math.abs(totalDx) > Math.abs(totalDy)*1.6)){
+      switchPhoto(totalDx < 0 ? 1 : -1);
+    } else { pTgtX = 0; pTgtY = 0; }
+  } else {
+    spinVel = clamp(drag.vx * 0.006, -7, 7);      // release inertia
+    /* quick horizontal flick = swipe: particle wave + spin kick */
+    if(Math.abs(drag.vx) > 1100 && Math.abs(totalDx) > 70 && Math.abs(totalDx) > Math.abs(totalDy)*1.8){
+      triggerWave(totalDx > 0 ? 1 : -1);
+    }
+  }
+  drag = null;
+}
+document.addEventListener("pointerdown", onPointerDown);
+document.addEventListener("pointermove", onPointerMove, { passive:true });
+document.addEventListener("pointerup", onPointerUp);
+document.addEventListener("pointercancel", onPointerUp);
+document.addEventListener("wheel", function(e){
+  if(e.target.closest && e.target.closest(".toolbar, .controls, .camwrap")) return;
+  manualSpread(spreadTarget - e.deltaY*0.0011);
+}, { passive:true });
+
+/* ================= toolbar: snow / fullscreen / quality / music ================= */
+$("btn-snow").addEventListener("click", function(){
+  snowOn = !snowOn;
+  this.classList.toggle("on", snowOn);
+  this.setAttribute("aria-pressed", String(snowOn));
+  toast(snowOn ? "雪花已开启" : "雪花已关闭");
+});
+$("btn-full").addEventListener("click", function(){
+  if(document.fullscreenElement){ document.exitFullscreen().catch(function(){}); }
+  else if(document.documentElement.requestFullscreen){
+    document.documentElement.requestFullscreen().catch(function(){ toast("这个浏览器暂时不能全屏"); });
+  } else toast("这个浏览器暂时不能全屏");
+});
+$("btn-quality").addEventListener("click", function(){
+  if(qualityMode === "auto"){ qualityMode = "high"; tier = TIERS.length-1; }
+  else if(qualityMode === "high"){ qualityMode = "smooth"; tier = 1; }
+  else { qualityMode = "auto"; tier = isSmall ? 1 : 2; }
+  fpsEMA = 60; tierCooldown = 2; goodTime = 0;
+  resize(false);
+  var label = qualityMode === "auto" ? "画质：自动（按帧率调节，防卡顿）"
+            : qualityMode === "high" ? "画质：高（粒子最密）" : "画质：流畅优先（粒子精简）";
+  this.title = label;
+  this.classList.toggle("on", qualityMode !== "auto");
+  toast(label);
+});
+
+/* Jingle Bells, synthesized live */
+var audioCtx = null, musicTimer = null, musicOn = false, noteIdx = 0, nextNoteAt = 0;
+var MELODY = [
+  [76,1],[76,1],[76,2],[76,1],[76,1],[76,2],[76,1],[79,1],[72,1.5],[74,.5],[76,4],
+  [77,1],[77,1],[77,1.5],[77,.5],[77,1],[76,1],[76,1],[76,.5],[76,.5],[76,1],[74,1],[74,1],[76,1],[74,2],[79,2],
+  [76,1],[76,1],[76,2],[76,1],[76,1],[76,2],[76,1],[79,1],[72,1.5],[74,.5],[76,4],
+  [77,1],[77,1],[77,1.5],[77,.5],[77,1],[76,1],[76,1],[76,.5],[76,.5],[79,1],[79,1],[77,1],[74,1],[72,4]
+];
+function playNote(midi, at, dur){
+  var freq = 440*Math.pow(2,(midi-69)/12);
+  [[1,.16],[2,.06],[3,.025]].forEach(function(part){
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq*part[0];
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(part[1], at+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(at); o.stop(at+dur+0.05);
+  });
+}
+function scheduleMusic(){
+  var beat = 0.34;
+  while(nextNoteAt < audioCtx.currentTime + 0.6){
+    var n = MELODY[noteIdx % MELODY.length];
+    playNote(n[0], Math.max(nextNoteAt, audioCtx.currentTime+0.02), n[1]*beat*1.7);
+    if(noteIdx % 2 === 0) playNote(n[0]-24, Math.max(nextNoteAt, audioCtx.currentTime+0.02), beat*1.4);
+    nextNoteAt += n[1]*beat;
+    noteIdx++;
+  }
+}
+$("btn-music").addEventListener("click", function(){
+  var btn = this;
+  if(!musicOn){
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx.resume();
+      noteIdx = 0; nextNoteAt = audioCtx.currentTime + 0.08;
+      scheduleMusic();
+      musicTimer = setInterval(scheduleMusic, 220);
+      musicOn = true; toast("圣诞音乐播放中 · Jingle Bells");
+    }catch(e){ toast("这个浏览器暂时放不了音乐"); return; }
+  } else {
+    clearInterval(musicTimer); musicTimer = null; musicOn = false;
+    if(audioCtx) audioCtx.suspend();
+    toast("音乐已关闭");
+  }
+  btn.classList.toggle("on", musicOn);
+  btn.setAttribute("aria-pressed", String(musicOn));
+});
+
+/* ================= camera + MediaPipe Hands =================
+   Inference is decoupled from rendering: frames are fed at 480x360 to the
+   full model at ~20fps (input auto-shrinks if a device cannot keep up),
+   and hand position is smoothed/interpolated inside the render loop. */
+var camDot = $("cam-dot"), camText = $("cam-text"), video = $("cam-video");
+function setCamStatus(kind, text){
+  camDot.className = "dot" + (kind ? " " + kind : "");
+  camText.textContent = text;
+}
+var hands = null, camStream = null, sending = false, camOn = false;
+var pinchActive = false;
+var handHistory = [];                  // {x, t} for swipe velocity
+var lastSwipeAt = 0;
+var GESTURE_LABEL = { open:"识别到：张开手掌", pinch:"识别到：捏合（移动可拖照片）", fist:"识别到：握拳" };
+var GESTURE_SHORT = { open:"张开", pinch:"捏合", fist:"握拳" };
+/* temporal filtering: consecutive-frame streak + minimum hold between switches */
+var gestureState = null;               // hysteresis state fed back into the classifier
+var smoothedLm = null;                 // EMA-smoothed landmarks for classification
+var streakGesture = null, streakCount = 0, streakSince = 0, graceFrames = 0;
+var confirmedGesture = null, lastFireAt = 0, lastGestureAt = 0;
+var pinchArmed = true, nonPinchFrames = 0, lastPinchAt = 0;
+var badgeEl = $("gesture-badge"), hintEl = $("gesture-hint"), handCanvas = $("hand-canvas");
+var badgeText = "", badgeClass = "", hintText = "";
+function setBadge(text, cls, hint){
+  if(text !== badgeText){ badgeText = text; badgeEl.textContent = text; }
+  if(cls !== badgeClass){ badgeClass = cls; badgeEl.className = "gesture-badge" + (cls ? " " + cls : ""); }
+  hint = hint || "";
+  if(hint !== hintText){
+    hintText = hint; hintEl.textContent = hint;
+    hintEl.classList.toggle("show", !!hint);
+  }
+}
+function clearHandOverlay(){
+  var x = handCanvas.getContext("2d");
+  x.clearRect(0, 0, handCanvas.width, handCanvas.height);
+  setBadge("等待手势", "", "");
+}
+/* skeleton over the mirrored preview; thumb/index tips highlighted so the
+   user can see exactly what the classifier sees (green link = pinch close) */
+var HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function drawHandOverlay(lm, result){
+  var view = $("camview"), w = view.clientWidth, h = view.clientHeight;
+  if(!w || !h) return;
+  if(handCanvas.width !== w || handCanvas.height !== h){ handCanvas.width = w; handCanvas.height = h; }
+  var x = handCanvas.getContext("2d");
+  x.clearRect(0, 0, w, h);
+  var vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  var sc = Math.max(w/vw, h/vh), dw = vw*sc, dh = vh*sc;
+  var ox = (w-dw)/2, oy = (h-dh)/2;
+  function px(p){ return [ox + (1-p.x)*dw, oy + p.y*dh]; }   /* preview is mirrored */
+  x.lineWidth = 1.6; x.strokeStyle = "rgba(94,234,212,.75)"; x.lineCap = "round";
+  x.beginPath();
+  HAND_LINKS.forEach(function(l){
+    var a = px(lm[l[0]]), b = px(lm[l[1]]);
+    x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]);
+  });
+  x.stroke();
+  var pinchClose = result && result.pinchRatio < 0.50;
+  var tp = px(lm[4]), ip = px(lm[8]);
+  x.lineWidth = 2.4;
+  x.strokeStyle = pinchClose ? "rgba(52,211,153,.95)" : "rgba(253,230,138,.55)";
+  x.beginPath(); x.moveTo(tp[0], tp[1]); x.lineTo(ip[0], ip[1]); x.stroke();
+  x.fillStyle = "rgba(219,234,254,.9)";
+  for(var i=0;i<21;i++){
+    if(i===4 || i===8) continue;
+    var p = px(lm[i]);
+    x.beginPath(); x.arc(p[0], p[1], 2.1, 0, 6.2832); x.fill();
+  }
+  [tp, ip].forEach(function(p){
+    x.fillStyle = pinchClose ? "#34d399" : "#fde68a";
+    x.beginPath(); x.arc(p[0], p[1], 4.6, 0, 6.2832); x.fill();
+    x.strokeStyle = "rgba(4,16,31,.8)"; x.lineWidth = 1.4; x.stroke();
+  });
+}
+
+function loadScript(src){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = src; s.async = true;
+    var timer = setTimeout(function(){ reject(new Error("timeout")); }, 12000);
+    s.onload = function(){ clearTimeout(timer); resolve(); };
+    s.onerror = function(){ clearTimeout(timer); reject(new Error("load failed")); };
+    document.head.appendChild(s);
+  });
+}
+/* MediaPipe Hands is loaded ONLY after the camera stream is already running,
+   and from fallback CDNs; a CDN failure must never block the camera itself. */
+var HANDS_BASES = [
+  "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/",
+  "https://unpkg.com/@mediapipe/hands@0.4.1675469240/"
+];
+var handsBase = HANDS_BASES[0];
+async function loadHandsLibrary(){
+  if(window.Hands) return handsBase;
+  var lastErr = null;
+  for(var i=0;i<HANDS_BASES.length;i++){
+    try{
+      await loadScript(HANDS_BASES[i] + "hands.js");
+      if(window.Hands){ handsBase = HANDS_BASES[i]; return handsBase; }
+    }catch(e){ lastErr = e; }
+  }
+  throw lastErr || new Error("Hands unavailable");
+}
+/* ==== GESTURE CLASSIFIER START (pure function, unit-tested with synthetic landmarks) ====
+   Design, after user testing showed fist/pinch confusion:
+   - Every distance is normalised by palm length (wrist -> middle-finger MCP),
+     so hand distance to the camera does not change the thresholds.
+   - Finger curl is judged by the MCP-PIP-TIP joint angle plus the
+     chord/segment-length ratio (both rotation/scale invariant, z included),
+     combined into a flexion score with per-finger hysteresis.
+   - Fist has priority over pinch: a fist often presses the thumb against the
+     index finger, making the pinch distance small. Pinch additionally
+     requires at least two of middle/ring/pinky to be extended or half-open
+     (true pinch keeps them open); all four fingers curled is always a fist.
+   - Pinch distance uses enter/exit hysteresis (0.35 in, 0.50 out) so a real
+     pinch whose normalised thumb-index distance sits around 0.30-0.37 is not
+     missed, and it neither flickers at the boundary nor drops while
+     dragging a photo. Fist-vs-pinch separation comes from the finger-curl
+     conditions above, not from a tight distance threshold. */
+function gDist(a, b){
+  var dx = a.x-b.x, dy = a.y-b.y, dz = ((a.z||0)-(b.z||0)) * 0.75;
+  return Math.sqrt(dx*dx + dy*dy + dz*dz);
+}
+function gClamp(v, a, b){ return v<a ? a : (v>b ? b : v); }
+function fingerFlexion(lm, mcp, pip, dip, tip){
+  var v1x = lm[mcp].x-lm[pip].x, v1y = lm[mcp].y-lm[pip].y, v1z = ((lm[mcp].z||0)-(lm[pip].z||0))*0.75;
+  var v2x = lm[tip].x-lm[pip].x, v2y = lm[tip].y-lm[pip].y, v2z = ((lm[tip].z||0)-(lm[pip].z||0))*0.75;
+  var m1 = Math.sqrt(v1x*v1x+v1y*v1y+v1z*v1z) || 0.0001;
+  var m2 = Math.sqrt(v2x*v2x+v2y*v2y+v2z*v2z) || 0.0001;
+  var cos = gClamp((v1x*v2x+v1y*v2y+v1z*v2z)/(m1*m2), -1, 1);
+  var angle = Math.acos(cos) * 180 / Math.PI;            /* ~175 straight, ~60 fully curled */
+  var seg = gDist(lm[mcp],lm[pip]) + gDist(lm[pip],lm[dip]) + gDist(lm[dip],lm[tip]);
+  var ratio = seg > 0 ? gDist(lm[mcp],lm[tip]) / seg : 0; /* ~0.97 straight, ~0.45 curled */
+  var flex = gClamp((168-angle)/105, 0, 1)*0.72 + gClamp((0.94-ratio)/0.48, 0, 1)*0.28;
+  return { angle: angle, ratio: ratio, flex: flex };
+}
+function fingerState(flex, prev){                        /* 2 extended, 1 half, 0 curled */
+  if(prev === 2) return flex > 0.38 ? (flex > 0.66 ? 0 : 1) : 2;
+  if(prev === 0) return flex < 0.48 ? (flex < 0.22 ? 2 : 1) : 0;
+  return flex < 0.24 ? 2 : (flex > 0.64 ? 0 : 1);
+}
+function classifyGesture(lm, prev){
+  prev = prev || {};
+  var prevFingers = prev.fingers || [1,1,1,1];
+  var handSize = gDist(lm[0], lm[9]) || 0.001;           /* wrist -> middle MCP */
+  var pinchRatio = gDist(lm[4], lm[8]) / handSize;
+  var joints = [[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+  var fingers = [], states = [], curled = 0, extended = 0, flexSum = 0;
+  for(var i=0;i<4;i++){
+    var f = fingerFlexion(lm, joints[i][0], joints[i][1], joints[i][2], joints[i][3]);
+    var st = fingerState(f.flex, prevFingers[i]);
+    fingers.push(f); states.push(st); flexSum += f.flex;
+    if(st === 0) curled++; else if(st === 2) extended++;
+  }
+  /* middle/ring/pinky open-ness: the key pinch-vs-fist discriminator */
+  var othersOpen = (states[1]>=1?1:0) + (states[2]>=1?1:0) + (states[3]>=1?1:0);
+  var thumbToPalm = gDist(lm[4], lm[9]) / handSize;
+  var thumbTucked = thumbToPalm < (prev.thumbTucked ? 0.62 : 0.55);
+  var pinchClose = prev.pinch ? pinchRatio < 0.50 : pinchRatio < 0.35;
+  var pinchRaw = pinchClose && othersOpen >= 2 && (states[0] >= 1 || pinchRatio < 0.28);
+  var isFist = curled >= 4
+    || (curled >= 3 && thumbTucked)
+    || (curled >= 2 && extended === 0 && flexSum >= 2.7 && thumbTucked);
+  var gesture = null, hint = "";
+  if(isFist) gesture = "fist";                           /* fist beats pinch, always */
+  else if(pinchRaw) gesture = "pinch";
+  else if(extended >= 3 && curled === 0 && pinchRatio > 0.50) gesture = "open";
+  if(!gesture){
+    if(pinchRatio < 0.45 && othersOpen < 2) hint = "捏合时其余手指张开一点";
+    else if(pinchClose && othersOpen >= 2) hint = "食指别弯太狠，轻碰拇指";
+    else if(othersOpen >= 2 && pinchRatio < 0.55) hint = "拇指和食指再靠近一点";
+    else if((curled === 2 && extended < 2) || (curled >= 3 && !thumbTucked)) hint = "握拳的话拇指收进来、再握紧";
+    else if(extended === 2) hint = "手掌再张开一点";
+    else hint = "张开 · 捏合 · 握拳";
+  }
+  return {
+    gesture: gesture, hint: hint, pinchRatio: pinchRatio,
+    curled: curled, extended: extended, othersOpen: othersOpen,
+    thumbTucked: thumbTucked, fingers: fingers, states: states,
+    state: { fingers: states, pinch: pinchRaw && !isFist, thumbTucked: thumbTucked }
+  };
+}
+/* ==== GESTURE CLASSIFIER END ==== */
+function onHandResults(results){
+  var list = results && results.multiHandLandmarks;
+  var now = performance.now();
+  if(!list || !list.length){
+    streakGesture = null; streakCount = 0; confirmedGesture = null;
+    pinchArmed = true; pinchActive = false; gestureState = null; smoothedLm = null;
+    handPresent = false; handHistory.length = 0;
+    if(pDragging && state === "photo"){ pDragging = false; pTgtX = 0; pTgtY = 0; }
+    clearHandOverlay();
+    setCamStatus("warn", "没看到手，把手放到镜头前");
+    return;
+  }
+  var lm = list[0];
+  /* screen-space hand position (preview is mirrored, so flip x to match what user sees) */
+  var sx = 1 - lm[9].x, sy = lm[9].y;
+  handPresent = true;
+  handTgtX = clamp((sx - 0.5) * 2.2, -1, 1);
+  handTgtY = clamp((sy - 0.5) * 2.2, -1, 1);
+
+  /* EMA-smooth landmarks before classifying (kills tip jitter); a big jump
+     means a new hand position, so snap instead of dragging a ghost behind */
+  if(!smoothedLm || Math.abs(lm[0].x - smoothedLm[0].x) + Math.abs(lm[0].y - smoothedLm[0].y) > 0.4){
+    smoothedLm = lm.map(function(p){ return { x:p.x, y:p.y, z:p.z||0 }; });
+  } else {
+    for(var li=0; li<21; li++){
+      smoothedLm[li].x += (lm[li].x - smoothedLm[li].x) * 0.62;
+      smoothedLm[li].y += (lm[li].y - smoothedLm[li].y) * 0.62;
+      smoothedLm[li].z += ((lm[li].z||0) - smoothedLm[li].z) * 0.62;
+    }
+  }
+  var result = classifyGesture(smoothedLm, gestureState);
+  gestureState = result.state;
+  var g = result.gesture;
+  pinchActive = (g === "pinch");
+  drawHandOverlay(lm, result);
+
+  /* ---- swipe detection: fast horizontal hand movement ---- */
+  handHistory.push({ x: sx, t: now });
+  while(handHistory.length && now - handHistory[0].t > 260) handHistory.shift();
+  if((g === "open" || (!g && result.extended >= 3)) && handHistory.length > 2 && now - lastSwipeAt > 750){
+    var first = handHistory[0], dxs = sx - first.x, dts = (now - first.t)/1000;
+    if(dts > 0.05 && Math.abs(dxs) > 0.30 && Math.abs(dxs)/dts > 1.5){
+      lastSwipeAt = now;
+      handHistory.length = 0;
+      if(state === "photo" && photoVisible && !photoFlying){
+        switchPhoto(dxs < 0 ? 1 : -1);          // swipe left = next, right = prev
+        setCamStatus("ok", dxs < 0 ? "挥手 ← 下一张" : "挥手 → 上一张");
+      } else {
+        triggerWave(dxs > 0 ? 1 : -1);          // particle wave + spin kick
+        setCamStatus("ok", "挥手 · 粒子波浪");
+      }
+      streakGesture = "open"; streakCount = 99; streakSince = now;
+      confirmedGesture = "open"; lastFireAt = now; lastGestureAt = now;
+      setBadge("挥手 ✓", "confirmed", "");
+      return;
+    }
+  }
+
+  /* ---- pinch-drag: card follows the hand ---- */
+  if(pinchActive && state === "photo" && photoVisible && !photoFlying){
+    pDragging = true;
+    pTgtX = clamp(handTgtX * W * 0.30, -W*0.42, W*0.42);
+    pTgtY = clamp(handTgtY * H * 0.24, -H*0.34, H*0.34);
+  } else if(pDragging && !pinchActive && g !== null){
+    pDragging = false;                          // released: open flies back (below), fist aggregates
+  }
+
+  /* ---- temporal filtering ----
+     A gesture must hold for ~4 consecutive frames (3 if inference is slow,
+     so total delay stays under ~300ms). One ambiguous frame is forgiven
+     instead of restarting the count. After firing, switching to a different
+     gesture is locked briefly so pinch and fist cannot steal each other. */
+  if(g){
+    lastGestureAt = now;
+    if(g === streakGesture){ streakCount++; graceFrames = 0; }
+    else { streakGesture = g; streakCount = 1; streakSince = now; graceFrames = 0; }
+  } else if(++graceFrames > 2){ streakGesture = null; streakCount = 0; }
+  if(g !== "pinch"){ if(++nonPinchFrames >= 3) pinchArmed = true; }
+  else nonPinchFrames = 0;
+  if(!g && now - lastGestureAt > 600) confirmedGesture = null;   /* relaxed hand: allow refire */
+
+  var ready = !!g && (streakCount >= 4 || (streakCount >= 3 && now - streakSince >= 170));
+  if(g && confirmedGesture === g) setBadge(GESTURE_SHORT[g] + " ✓", "confirmed", "");
+  else if(g) setBadge(GESTURE_SHORT[g] + " …", "candidate", "");
+  else setBadge("未识别", "", result.hint);
+
+  if(!g){
+    setCamStatus("ok", "看到手了：" + (result.hint || "移动旋转 · 张开/捏合/握拳"));
+    return;
+  }
+  setCamStatus("ok", GESTURE_LABEL[g]);
+  if(!ready || confirmedGesture === g) return;
+  var holdMs = (confirmedGesture && confirmedGesture !== "open" && g !== "open") ? 450 : 300;
+  if(confirmedGesture && now - lastFireAt < holdMs) return;      /* min hold: wait, streak persists */
+  if(g === "pinch"){
+    if(!pinchArmed || now - lastPinchAt < 700) return;
+    pinchArmed = false; lastPinchAt = now;
+    confirmedGesture = g; lastFireAt = now;
+    setBadge("捏合 ✓", "confirmed", "");
+    if(state !== "photo") setState("photo", true);
+    else if(!photoVisible) showPhoto(photoIndex, 0);
+    /* already viewing: pinch just grabs the card for dragging, no photo change */
+  } else {
+    confirmedGesture = g; lastFireAt = now;
+    setBadge(GESTURE_SHORT[g] + " ✓", "confirmed", "");
+    if(g === "open"){
+      if(state === "photo" && photoVisible) setState("explode");   /* release -> fly back + explode */
+      else if(state !== "explode") setState("explode");
+    } else if(state !== "tree") setState("tree");
+  }
+}
+/* ---- camera start: getUserMedia FIRST, synchronously inside the click ----
+   Browsers only show the system permission request when getUserMedia is called
+   from a user gesture in a secure context (https / localhost). So the click
+   handler calls it as its very first action: no await, no library loading and
+   no button disabling before it. MediaPipe Hands loads afterwards, async, and
+   its failure never takes the camera preview down with it. */
+var camStarting = false, trackingLoopRunning = false;
+var INSECURE_MSG = "当前打开方式浏览器不允许调用摄像头，请用 https 链接打开本页（或 localhost）；" +
+  "本地文件方式多数浏览器不会弹授权框。拖动、滑动和下方按钮玩法仍可用。";
+function describeCameraError(err){
+  var name = (err && err.name) ? err.name : "未知错误";
+  if(!window.isSecureContext) return INSECURE_MSG + "（" + name + "）";
+  if(name === "NotAllowedError" || name === "SecurityError")
+    return "摄像头权限被拒绝（" + name + "）：请在浏览器地址栏或设置里允许本页使用摄像头，然后再点一次「开启摄像头」。";
+  if(name === "NotFoundError" || name === "DevicesNotFoundError")
+    return "没找到可用摄像头（" + name + "）：确认设备有摄像头且没被禁用，再重试。拖动和按钮玩法仍可用。";
+  if(name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError")
+    return "这台设备的摄像头不满足要求（" + name + "），已自动用通用方式重试仍失败。拖动和按钮玩法仍可用。";
+  if(name === "NotReadableError" || name === "TrackStartError")
+    return "摄像头被其他应用占用（" + name + "）：关掉正在用摄像头的应用，再点一次「开启摄像头」。";
+  if(name === "AbortError")
+    return "摄像头开启被中断（" + name + "），再点一次「开启摄像头」试试。";
+  return "摄像头没打开（" + name + "），可以拖动/滑动或用下方按钮玩。";
+}
+function startCamera(){
+  var btn = $("btn-camera");
+  if(camOn){ stopCamera(); return; }
+  if(camStarting){ toast("正在开启摄像头，请留意浏览器弹出的授权框"); return; }
+  if(!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function"){
+    /* No camera API at all: typical for file:// or plain-http pages, where the
+       browser never even offers a permission request. Say so plainly. */
+    btn.disabled = false; btn.textContent = "开启摄像头";
+    setCamStatus("err", "当前打开方式不允许调用摄像头");
+    toast(INSECURE_MSG);
+    return;
+  }
+  camStarting = true;
+  /* FIRST ACTION, still inside the click gesture: ask the system for the camera. */
+  var gumPromise;
+  try{
+    gumPromise = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+    });
+  }catch(syncErr){ gumPromise = Promise.reject(syncErr); }
+  btn.disabled = true; btn.textContent = "正在开启…"; btn.setAttribute("aria-busy", "true");
+  setCamStatus("warn", "等待摄像头授权…请在浏览器弹框里点「允许」");
+  gumPromise.then(onCameraStream, function(err){
+    var name = err && err.name;
+    if(name === "NotAllowedError" || name === "SecurityError"){ onCameraError(err); return; }
+    /* Constraint/device problems: retry once with the plainest constraints so
+       picky browsers still get to show the permission request. */
+    setCamStatus("warn", "正在用通用方式重试摄像头…");
+    var retry;
+    try{ retry = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    catch(syncErr2){ retry = Promise.reject(syncErr2); }
+    retry.then(onCameraStream, function(err2){ onCameraError(err2 || err); });
+  });
+  function onCameraStream(stream){
+    camStarting = false;
+    camStream = stream;
+    video.muted = true; video.playsInline = true;
+    video.setAttribute("playsinline", ""); video.setAttribute("webkit-playsinline", "");
+    video.srcObject = stream;
+    var playPromise = video.play();
+    if(playPromise && playPromise.catch) playPromise.catch(function(){});
+    $("camview").classList.add("live");
+    camOn = true;
+    btn.disabled = false; btn.textContent = "关闭摄像头"; btn.removeAttribute("aria-busy");
+    setCamStatus("warn", "摄像头已开启，正在加载手势识别…");
+    toast("摄像头已开启：移动手旋转圣诞树，张开手掌绽放");
+    startHandTracking();   /* async, after the preview is already live */
+  }
+  function onCameraError(err){
+    camStarting = false; camOn = false;
+    btn.disabled = false; btn.textContent = "开启摄像头"; btn.removeAttribute("aria-busy");
+    setCamStatus("err", "摄像头未开启（" + ((err && err.name) || "未知错误") + "）");
+    toast(describeCameraError(err));
+  }
+}
+async function startHandTracking(){
+  try{
+    if(!hands){
+      var base = await loadHandsLibrary();
+      if(!camOn) return;   /* user closed the camera while the library loaded */
+      hands = new window.Hands({
+        locateFile: function(file){ return base + file; }
+      });
+      /* full model + 480x360 input for landmark accuracy (fist/pinch need clean
+         fingertip positions); inference stays decoupled from rendering and the
+         input size steps down automatically if a device cannot keep up */
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+      hands.onResults(onHandResults);
+    }
+  }catch(e){
+    if(!camOn) return;
+    setCamStatus("warn", "摄像头预览可用，手势识别库没加载");
+    toast("手势识别库没加载出来（网络问题），摄像头预览可用，拖动/滑动和按钮玩法可用；关闭摄像头再开启可重试加载");
+    return;
+  }
+  if(!camOn || trackingLoopRunning) return;
+  trackingLoopRunning = true;
+  setCamStatus("ok", "识别中：把手放到镜头前");
+  var grab = document.createElement("canvas");
+  grab.width = 480; grab.height = 360;
+  var grabCtx = grab.getContext("2d");
+  var costEMA = 40, slowFrames = 0;
+  (function loop(){
+    if(!camOn){ trackingLoopRunning = false; return; }
+    if(!hands || video.readyState < 2 || sending){ setTimeout(loop, 60); return; }
+    sending = true;
+    var t0 = performance.now();
+    try{
+      grabCtx.drawImage(video, 0, 0, grab.width, grab.height);
+      hands.send({ image: grab }).catch(function(){}).then(function(){
+        sending = false;
+        var cost = performance.now() - t0;
+        costEMA += (cost - costEMA) * 0.15;
+        if(costEMA > 95 && grab.width > 360){
+          if(++slowFrames >= 12){          /* sustained slow: trade pixels for frame rate */
+            grab.width = 360; grab.height = 270; slowFrames = 0; costEMA = 60;
+          }
+        } else slowFrames = 0;
+        /* target a 50ms period (~20fps); slow inference just runs back-to-back */
+        setTimeout(loop, Math.max(0, 50 - cost));
+      });
+    }catch(e){ sending = false; setTimeout(loop, 120); }
+  })();
+}
+function stopCamera(){
+  camOn = false; camStarting = false; handPresent = false; pinchActive = false;
+  streakGesture = null; streakCount = 0; confirmedGesture = null;
+  gestureState = null; smoothedLm = null;
+  if(camStream) camStream.getTracks().forEach(function(t){ t.stop(); });
+  camStream = null; video.srcObject = null;
+  clearHandOverlay();
+  $("camview").classList.remove("live");
+  var btn = $("btn-camera");
+  btn.disabled = false; btn.textContent = "开启摄像头"; btn.removeAttribute("aria-busy");
+  setCamStatus("", "摄像头未开启");
+}
+$("btn-camera").addEventListener("click", startCamera);
+/* Warn up front when this opening method can never show a permission request
+   (local file / non-https), instead of letting the button look dead. */
+(function checkCameraEnv(){
+  if(!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function"){
+    setCamStatus("err", "当前打开方式不允许调用摄像头，请用 https 链接打开");
+    var empty = document.querySelector(".camempty");
+    if(empty) empty.innerHTML = "摄像头预览<br>当前打开方式不允许调用摄像头<br>请用 https 链接打开本页<br>拖动和按钮玩法可用";
+  } else if(!window.isSecureContext){
+    setCamStatus("warn", "非 https 环境，摄像头可能无法开启");
+  }
+})();
+})();
+</script>
+</body>
+</html>
